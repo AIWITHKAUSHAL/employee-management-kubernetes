@@ -1,0 +1,24 @@
+# A stable internal address (employee-api.employee-api.svc.cluster.local) and
+# DNS name (employee-api) that load-balances across every pod matching
+# `selector`. Pods come and go - their IPs are ephemeral - the Service IP and
+# DNS name do not change, which is what lets the Ingress (and any other
+# in-cluster caller) always find a healthy pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: employee-api
+  namespace: employee-api
+  labels:
+    app: employee-api
+spec:
+  # ClusterIP: reachable only inside the cluster. The Ingress is the one thing
+  # that exposes it externally - this is the standard "Ingress in front of a
+  # ClusterIP Service" pattern, safer than exposing every Service directly.
+  type: ClusterIP
+  selector:
+    app: employee-api
+  ports:
+    - name: http
+      port: 80          # what other in-cluster clients / the Ingress connect to
+      targetPort: 8000   # what the container actually listens on (see Dockerfile EXPOSE 8000)
+      protocol: TCP

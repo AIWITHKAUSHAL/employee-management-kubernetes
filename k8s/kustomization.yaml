@@ -1,0 +1,19 @@
+# Lets the whole stack be applied or deleted as one unit:
+#   kubectl apply -k k8s/
+#   kubectl delete -k k8s/
+# `kubectl apply -f k8s/` (no -k) also works - the leading 00-, 01-, 02- ...
+# prefixes on the filenames make plain `-f k8s/` apply them in an order that
+# happens to satisfy dependencies too (namespace before everything that lives
+# in it, PVC before the Deployment that mounts it).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: employee-api
+resources:
+  - 00-namespace.yaml
+  - 01-configmap.yaml
+  - 02-secret.yaml
+  - 03-pvc.yaml
+  - 04-service.yaml
+  - 05-deployment.yaml
+  - 06-ingress.yaml
+  - 07-hpa.yaml

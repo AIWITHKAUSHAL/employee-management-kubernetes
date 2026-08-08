@@ -1,0 +1,145 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: employee-api
+  namespace: employee-api
+  labels:
+    app: employee-api
+spec:
+  # Starting point for the scaling and rolling-update demos below. Change with
+  # `kubectl scale` (imperative) rather than editing this number for the live
+  # scaling demo - see docs/KUBERNETES.md.
+  replicas: 2
+
+  # How the Deployment finds the pods it owns and manages.
+  selector:
+    matchLabels:
+      app: employee-api
+
+  # --- Rolling update strategy -------------------------------------------
+  # The default strategy, made explicit so it can be explained on camera.
+  # RollingUpdate replaces old pods with new ones gradually - never all at
+  # once - so the Service always has at least one ready pod to route to.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1          # at most 1 extra pod above `replicas` during a rollout
+      maxUnavailable: 0    # never drop below `replicas` ready pods - zero downtime
+
+  template:
+    metadata:
+      labels:
+        app: employee-api
+    spec:
+      # PVC access mode is ReadWriteOnce - all replicas land on the same node
+      # so they can all mount it. Fine for a single-node dev cluster
+      # (Minikube / Docker Desktop have exactly one node anyway).
+      # See 03-pvc.yaml for why this does not mean "safe concurrent writes".
+
+      # Pod-level security context: runs as the same non-root uid the
+      # Dockerfile already creates (`appuser`, uid 1000), and fsGroup makes
+      # Kubernetes chown the mounted PVC to that group on attach - without
+      # this, the PVC mounts as root:root and the container (running as
+      # uid 1000) cannot write employees.db to it.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+
+      containers:
+        - name: employee-api
+          # Built locally and loaded into the cluster's image store - see
+          # docs/KUBERNETES.md "Build the image where the cluster can see it".
+          # imagePullPolicy IfNotPresent + a fixed tag (not `latest`) means
+          # Kubernetes uses the local image instead of trying Docker Hub, and
+          # a rollout only actually rolls when the tag changes below.
+          image: employee-management-api:1.0.0
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+
+          # --- Configuration injection ---------------------------------
+          # Every ConfigMap key becomes an env var (PROJECT_NAME, DATABASE_URL,
+          # ...), every Secret key becomes an env var (SECRET_KEY,
+          # FIRST_ADMIN_PASSWORD) - together they populate every field pydantic
+          # -settings reads in app/core/config.py. No file mounts, no manual
+          # `env:` list to keep in sync as settings change.
+          envFrom:
+            - configMapRef:
+                name: employee-api-config
+            - secretRef:
+                name: employee-api-secret
+
+          volumeMounts:
+            - name: data
+              mountPath: /data   # matches DATABASE_URL=sqlite:////data/employees.db
+
+          # --- Probes ------------------------------------------------------
+          # Liveness: "is the process alive?" A failure here gets the container
+          # KILLED and restarted. Points at the plain /health endpoint
+          # (app/api/v1/endpoints/health.py) which does no DB work - a slow
+          # database must never look like a dead process and trigger a
+          # pointless restart.
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          # Readiness: "can this pod serve traffic right now?" A failure here
+          # pulls the pod out of the Service's endpoint list WITHOUT
+          # restarting it - exactly what should happen while start-up seeding
+          # runs, or if the database briefly becomes unreachable. Points at
+          # /health/ready, which actually pings the database.
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health/ready
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          # Startup: seeding 25 employees + a bootstrap admin on first boot
+          # can take longer than a steady-state readiness check should
+          # tolerate. This probe gets its own generous budget (up to 30s) and
+          # SUPPRESSES liveness/readiness checks until it succeeds once - so a
+          # slow first boot is never mistaken for a crash loop.
+          startupProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 2
+            periodSeconds: 2
+            failureThreshold: 15   # 2s + 15*2s = up to ~32s to come up
+
+          # --- Resources -----------------------------------------------
+          # Requests: what the scheduler reserves - guarantees this much is
+          # always available to the container. Limits: the hard ceiling - the
+          # container is throttled (CPU) or OOM-killed (memory) past this.
+          # Sized for a small FastAPI + SQLite workload, not a rule of thumb;
+          # watch `kubectl top pod` under real load and adjust.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false   # uvicorn/Python write __pycache__; PVC is the only mount that must be writable
+            capabilities:
+              drop: ["ALL"]
+
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: employee-api-data

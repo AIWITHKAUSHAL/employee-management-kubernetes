@@ -1,0 +1,44 @@
+# Non-secret configuration. Every key here becomes an environment variable
+# inside the container via `envFrom.configMapRef` in the Deployment - so this
+# file and app/core/config.py's `Settings` fields are meant to be read side by
+# side: every key below matches a field name there exactly.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: employee-api-config
+  namespace: employee-api
+  labels:
+    app: employee-api
+data:
+  PROJECT_NAME: "Employee Management API"
+  VERSION: "1.0.0"
+  ENVIRONMENT: "production"
+  API_V1_PREFIX: "/api/v1"
+  # A real deployment sets this to the actual frontend origin(s), never "*" -
+  # app/core/config.py's `guard_production_secrets` validator refuses to boot
+  # otherwise once ENVIRONMENT=production.
+  CORS_ORIGINS: "https://employee-api.local"
+
+  # SQLite file lives on the PVC mounted at /data (see 03-pvc.yaml and the
+  # volumeMount in 05-deployment.yaml) so it survives pod restarts.
+  DATABASE_URL: "sqlite:////data/employees.db"
+  SQL_ECHO: "false"
+  SEED_ON_STARTUP: "true"
+
+  DEFAULT_PAGE_SIZE: "10"
+  MAX_PAGE_SIZE: "100"
+
+  LOG_LEVEL: "INFO"
+  LOG_JSON: "true"
+
+  # JWT algorithm/issuer/audience are not secret - only the signing key is
+  # (that lives in the Secret). Splitting them keeps the ConfigMap diffable in
+  # plain `kubectl diff` output without ever showing a credential.
+  JWT_ALGORITHM: "HS256"
+  JWT_ISSUER: "employee-management-api"
+  JWT_AUDIENCE: "employee-management-clients"
+  ACCESS_TOKEN_EXPIRE_MINUTES: "15"
+  REFRESH_TOKEN_EXPIRE_DAYS: "7"
+  BCRYPT_ROUNDS: "12"
+
+  FIRST_ADMIN_EMAIL: "admin@example.com"

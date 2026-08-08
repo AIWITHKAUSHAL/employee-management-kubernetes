@@ -1,0 +1,28 @@
+# Routes external HTTP traffic into the cluster and on to the Service above.
+# Requires an Ingress controller to be running - see docs/KUBERNETES.md for
+# the one-line `minikube addons enable ingress` / Docker Desktop equivalent.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: employee-api
+  namespace: employee-api
+  labels:
+    app: employee-api
+  annotations:
+    # nginx-specific: /api/v1/employees -> app receives /api/v1/employees
+    # unchanged (no path stripping needed - the app already serves under /api/v1).
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: employee-api.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: employee-api
+                port:
+                  number: 80

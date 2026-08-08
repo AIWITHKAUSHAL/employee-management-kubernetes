@@ -1,0 +1,34 @@
+# Persists the SQLite database file across pod restarts, rescheduling, and
+# rolling updates. Without this, every new pod starts with an empty database -
+# `create_tables()` in app/db/database.py would just make a fresh, empty file.
+#
+# ReadWriteOnce = mountable read-write by pods on a single node at a time.
+# Minikube and Docker Desktop's default StorageClass provisions this on local
+# disk, which is exactly what a single-node dev cluster needs.
+#
+# IMPORTANT - read this before scaling replicas > 1 (see docs/KUBERNETES.md,
+# "SQLite and multiple replicas"): SQLite is a single file with OS-level file
+# locking, not a network database. Multiple pods writing to the same mounted
+# file concurrently risk "database is locked" errors or corruption under
+# write contention. Scaling in this project demonstrates Kubernetes
+# orchestration mechanics (the Deployment adds pods, the Service load-balances
+# across them, reads are safe from every replica). For genuine multi-writer
+# safety, point DATABASE_URL at Postgres instead (already stubbed in
+# docker-compose.yml) - a real database service, not a shared file, is the
+# correct fix, not a Kubernetes trick.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: employee-api-data
+  namespace: employee-api
+  labels:
+    app: employee-api
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  # Omitted intentionally: storageClassName. Leaving it unset makes Kubernetes
+  # use the cluster's default StorageClass - `standard` on both Minikube and
+  # Docker Desktop - so this manifest needs no editing to run on either.

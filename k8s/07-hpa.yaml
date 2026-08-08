@@ -1,0 +1,33 @@
+# Bonus: automatic scaling based on load, on top of the manual `kubectl scale`
+# demo. Requires the metrics-server addon (see docs/KUBERNETES.md) - without
+# it this object exists but shows <unknown> for current CPU forever.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: employee-api
+  namespace: employee-api
+  labels:
+    app: employee-api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: employee-api
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          # Scale out once average CPU across pods passes 70% of the 500m
+          # limit set in 05-deployment.yaml.
+          averageUtilization: 70
+  behavior:
+    # Scale up fast (traffic spikes shouldn't wait), scale down slowly (avoid
+    # flapping pods up and down around the threshold).
+    scaleUp:
+      stabilizationWindowSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 120

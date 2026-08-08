@@ -1,0 +1,11 @@
+# Everything for this app lives in one namespace, isolated from other
+# workloads on the same cluster. Nothing below sets its own namespace field -
+# `kubectl apply -f k8s/ -n employee-api` (or a namespace default in context)
+# applies it to all of them.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: employee-api
+  labels:
+    app.kubernetes.io/name: employee-management-api
+    app.kubernetes.io/part-of: employee-management-api

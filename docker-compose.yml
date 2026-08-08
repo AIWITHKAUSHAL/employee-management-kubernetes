@@ -1,0 +1,46 @@
+services:
+  api:
+    build: .
+    image: employee-management-api:1.0.0
+    container_name: employee-api
+    ports:
+      - "8000:8000"
+    environment:
+      ENVIRONMENT: development
+      # In production set ENVIRONMENT=production AND a real SECRET_KEY - the app
+      # refuses to boot with the default key or with CORS_ORIGINS="*".
+      SECRET_KEY: ${SECRET_KEY:-CHANGE-ME-dev-only-do-not-use-in-production}
+      ACCESS_TOKEN_EXPIRE_MINUTES: 15
+      REFRESH_TOKEN_EXPIRE_DAYS: 7
+      FIRST_ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL:-admin@example.com}
+      FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:-Admin@12345}
+      LOG_LEVEL: INFO
+      LOG_JSON: "true"
+      DATABASE_URL: sqlite:////data/employees.db
+      SEED_ON_STARTUP: "true"
+      CORS_ORIGINS: "*"
+    volumes:
+      - employee_data:/data
+    restart: unless-stopped
+
+  # Uncomment to run against Postgres instead of SQLite.
+  # Also set DATABASE_URL above to:
+  #   postgresql+psycopg://employee:employee@db:5432/employees
+  # and add `psycopg[binary]==3.2.3` to requirements.txt.
+  #
+  # db:
+  #   image: postgres:16-alpine
+  #   environment:
+  #     POSTGRES_USER: employee
+  #     POSTGRES_PASSWORD: employee
+  #     POSTGRES_DB: employees
+  #   volumes:
+  #     - pgdata:/var/lib/postgresql/data
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U employee"]
+  #     interval: 10s
+  #     retries: 5
+
+volumes:
+  employee_data:
+  # pgdata:
